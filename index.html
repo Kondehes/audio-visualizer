@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="cyberpunk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Three.js ve Web Audio API ile tarayıcıda çalışan, gerçek zamanlı müziğe duyarlı 3D görsel sanat motoru." />
+  <title>SONIC AURA — Müziğe Duyarlı 3D Görsel Sanat Motoru</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff2a9d'/%3E%3Cstop offset='100%25' stop-color='%2300f0ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%2305020d'/%3E%3Cpolygon points='32,8 54,20 54,44 32,56 10,44 10,20' fill='none' stroke='url(%23g)' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='9' fill='url(%23g)'/%3E%3C/svg%3E"
+  />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D WebGL Sahne -->
+  <main id="stage" aria-label="3D müziğe duyarlı görselleştirici sahnesi">
+    <canvas id="visualizer-canvas"></canvas>
+  </main>
+
+  <!-- Gizli ses elementi (dosya oynatma için) -->
+  <audio id="audio-element" crossorigin="anonymous" preload="metadata"></audio>
+  <input
+    type="file"
+    id="audio-file-input"
+    accept="audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/flac,.mp3,.wav,.ogg,.m4a,.flac"
+    hidden
+  />
+
+  <!-- Sürükle-bırak kaplaması -->
+  <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+    <div class="drop-overlay__card">
+      <svg class="drop-overlay__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M9 18V5l12-2v13" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+      <p class="drop-overlay__title">Ses Dosyasını Buraya Bırak</p>
+      <p class="drop-overlay__hint">MP3, WAV, OGG, M4A veya FLAC desteklenir</p>
+    </div>
+  </div>
+
+  <!-- Üst Bilgi Katmanı (HUD) -->
+  <header id="hud-top" class="hud-top">
+    <div class="brand">
+      <h1 class="brand__title">SONIC AURA</h1>
+      <span class="brand__subtitle">3D Görsel Sanat Motoru</span>
+    </div>
+
+    <div class="telemetry" aria-label="Canlı frekans tepkisi">
+      <div class="source-status" id="source-status">
+        <span class="source-status__dot" id="source-status-dot"></span>
+        <span class="source-status__label" id="source-status-label">Hazır · Bekleme Modu</span>
+      </div>
+
+      <div class="band-meters" title="Gerçek zamanlı frekans bantları">
+        <div class="band-meter">
+          <span class="band-meter__track"><span class="band-meter__fill" id="meter-low"></span></span>
+          <span class="band-meter__label">BAS</span>
+        </div>
+        <div class="band-meter">
+          <span class="band-meter__track"><span class="band-meter__fill" id="meter-mid"></span></span>
+          <span class="band-meter__label">ORTA</span>
+        </div>
+        <div class="band-meter">
+          <span class="band-meter__track"><span class="band-meter__fill" id="meter-high"></span></span>
+          <span class="band-meter__label">TİZ</span>
+        </div>
+      </div>
+
+      <div id="recording-indicator" class="recording-indicator" hidden>
+        <span class="recording-indicator__dot"></span>
+        <span id="recording-timer">00:00</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Orta Boşluk İpucu (Ses başlamadan hafif rehber) -->
+  <div id="welcome-hint" class="welcome-hint">
+    <p>Başlamak için bir <strong>MP3/WAV</strong> sürükle, <strong>Mikrofon</strong> aç veya <strong>Demo Ritim</strong> başlat.</p>
+    <p class="welcome-hint__keys">Döndür: Fare/Dokunma · Yakınlaştır: Tekerlek/İki Parmak · Oynat: <kbd>Boşluk</kbd> · Gizle: <kbd>H</kbd></p>
+  </div>
+
+  <!-- Alt Glassmorphism Kontrol Paneli -->
+  <section id="hud-bottom" class="hud-bottom" aria-label="Görselleştirici kontrol paneli">
+    <!-- Dosya yüklendiğinde görünen ince ilerleme çubuğu -->
+    <div id="progress-row" class="progress-row" hidden>
+      <span id="track-name" class="progress-row__name">—</span>
+      <span id="time-current" class="progress-row__time">0:00</span>
+      <input
+        type="range"
+        id="seek-slider"
+        class="slider slider--seek"
+        min="0"
+        max="100"
+        step="0.1"
+        value="0"
+        aria-label="Parça konumu"
+      />
+      <span id="time-duration" class="progress-row__time">0:00</span>
+    </div>
+
+    <div class="dock-row">
+      <!-- 1. Ses Kaynakları -->
+      <div class="dock-group" role="group" aria-label="Ses kaynakları">
+        <button id="btn-upload" class="btn" type="button" title="MP3 veya WAV dosyası seç">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round" />
+          </svg>
+          <span>Dosya Seç</span>
+        </button>
+
+        <button id="btn-mic" class="btn" type="button" aria-pressed="false" title="Canlı mikrofon girişini aç/kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0M12 17v4m-4 0h8" stroke-linecap="round" />
+          </svg>
+          <span>Mikrofon</span>
+        </button>
+
+        <button id="btn-demo" class="btn btn--accent" type="button" aria-pressed="false" title="Sentezlenmiş elektronik ritim döngüsünü başlat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 12h3l2-6 4 12 3-8 2 2h4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Demo Ritim</span>
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <!-- 2. Oynat/Duraklat & Hassasiyet -->
+      <div class="dock-group" role="group" aria-label="Oynatma ve hassasiyet">
+        <button id="btn-play" class="btn btn--icon" type="button" aria-label="Oynat veya Duraklat" title="Oynat / Duraklat (Boşluk)">
+          <svg id="icon-play" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 5.5v13l11-6.5L7 5.5Z" />
+          </svg>
+          <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" hidden>
+            <rect x="6" y="5" width="4.5" height="14" rx="1.2" />
+            <rect x="13.5" y="5" width="4.5" height="14" rx="1.2" />
+          </svg>
+        </button>
+
+        <label class="slider-control" for="sensitivity-slider" title="Frekans tepki hassasiyeti">
+          <span class="slider-control__meta">
+            <span>Hassasiyet</span>
+            <output id="sensitivity-value" for="sensitivity-slider">1.2×</output>
+          </span>
+          <input
+            type="range"
+            id="sensitivity-slider"
+            class="slider"
+            min="0.3"
+            max="2.5"
+            step="0.05"
+            value="1.2"
+          />
+        </label>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <!-- 3. Canlı Tema Değiştirici -->
+      <div class="dock-group theme-group" role="group" aria-label="Renk teması">
+        <button class="btn btn--theme is-active" type="button" data-theme-btn="cyberpunk" aria-pressed="true" title="Cyberpunk Neon teması (1)">
+          <span class="theme-swatch theme-swatch--cyberpunk"></span>
+          <span>Cyberpunk</span>
+        </button>
+        <button class="btn btn--theme" type="button" data-theme-btn="gold" aria-pressed="false" title="Sıvı Altın teması (2)">
+          <span class="theme-swatch theme-swatch--gold"></span>
+          <span>Sıvı Altın</span>
+        </button>
+        <button class="btn btn--theme" type="button" data-theme-btn="galaxy" aria-pressed="false" title="Derin Galaksi teması (3)">
+          <span class="theme-swatch theme-swatch--galaxy"></span>
+          <span>Galaksi</span>
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <!-- 4. Video Kayıt, Tam Ekran & Arayüz Gizle -->
+      <div class="dock-group" role="group" aria-label="Kayıt ve görünüm">
+        <button id="btn-record" class="btn btn--record" type="button" aria-pressed="false" title="Canvas ve sesi WebM video olarak kaydet">
+          <span class="record-dot" aria-hidden="true"></span>
+          <span id="record-label">Video Kaydet</span>
+        </button>
+
+        <button id="btn-fullscreen" class="btn btn--icon" type="button" aria-label="Tam ekran" title="Tam Ekran (F)">
+          <svg id="icon-fs-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <svg id="icon-fs-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" hidden>
+            <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <button id="btn-hide-hud" class="btn btn--icon" type="button" aria-label="Arayüzü gizle" title="Arayüzü Gizle (H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke-linejoin="round" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HUD gizliyken sağ altta görünen tek buton -->
+  <button id="btn-show-hud" class="btn btn--restore-hud" type="button" aria-label="Arayüzü göster" title="Arayüzü Göster (H)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke-linejoin="round" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M4 4l16 16" stroke-linecap="round" />
+    </svg>
+    <span>Arayüzü Göster</span>
+  </button>
+
+  <!-- Bildirim balonu (Toast) -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
