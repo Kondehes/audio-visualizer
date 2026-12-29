@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="Three.js ve Web Audio API ile tarayıcıda çalışan, gerçek zamanlı müziğe duyarlı 3D görsel sanat motoru." />
+  <meta name="description" content="Three.js ve Web Audio API ile tarayıcıda çalışan, 4 farklı 3D sahne modlu, Reels/Shorts uyumlu müziğe duyarlı görsel sanat motoru." />
   <title>SONIC AURA — Müziğe Duyarlı 3D Görsel Sanat Motoru</title>
   <link
     rel="icon"
@@ -60,7 +60,7 @@
   <header id="hud-top" class="hud-top">
     <div class="brand">
       <h1 class="brand__title">SONIC AURA</h1>
-      <span class="brand__subtitle">3D Görsel Sanat Motoru</span>
+      <span class="brand__subtitle" id="active-scene-subtitle">Kara Delik · 3D Motor</span>
     </div>
 
     <div class="telemetry" aria-label="Canlı frekans tepkisi">
@@ -68,6 +68,8 @@
         <span class="source-status__dot" id="source-status-dot"></span>
         <span class="source-status__label" id="source-status-label">Hazır · Bekleme Modu</span>
       </div>
+
+      <div class="drop-badge" id="drop-badge" hidden>DROP</div>
 
       <div class="band-meters" title="Gerçek zamanlı frekans bantları">
         <div class="band-meter">
@@ -94,7 +96,7 @@
   <!-- Orta Boşluk İpucu (Ses başlamadan hafif rehber) -->
   <div id="welcome-hint" class="welcome-hint">
     <p>Başlamak için bir <strong>MP3/WAV</strong> sürükle, <strong>Mikrofon</strong> aç veya <strong>Demo Ritim</strong> başlat.</p>
-    <p class="welcome-hint__keys">Döndür: Fare/Dokunma · Yakınlaştır: Tekerlek/İki Parmak · Oynat: <kbd>Boşluk</kbd> · Gizle: <kbd>H</kbd></p>
+    <p class="welcome-hint__keys">Sahne: <kbd>Q/W/E/R</kbd> · Tema: <kbd>1/2/3</kbd> · Oynat: <kbd>Boşluk</kbd> · Gizle: <kbd>H</kbd></p>
   </div>
 
   <!-- Alt Glassmorphism Kontrol Paneli -->
@@ -116,6 +118,47 @@
       <span id="time-duration" class="progress-row__time">0:00</span>
     </div>
 
+    <!-- Üst Satır: Şekil / Sahne Seçici (Tema butonlarının üzerinde) -->
+    <div class="scene-row" role="group" aria-label="3D Sahne Modları">
+      <span class="scene-row__label">Şekil / Sahne</span>
+      <div class="scene-pills">
+        <button class="btn btn--scene is-active" type="button" data-scene-btn="blackhole" aria-pressed="true" title="Kara Delik sahnesi (Q)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="4" fill="currentColor" />
+            <ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)" />
+          </svg>
+          <span>Kara Delik</span>
+        </button>
+
+        <button class="btn btn--scene" type="button" data-scene-btn="tunnel" aria-pressed="false" title="Hiper Tünel sahnesi (W)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12,2.5 20,7.2 20,16.8 12,21.5 4,16.8 4,7.2" />
+            <polygon points="12,7 16.5,9.5 16.5,14.5 12,17 7.5,14.5 7.5,9.5" />
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+          </svg>
+          <span>Hiper Tünel</span>
+        </button>
+
+        <button class="btn btn--scene" type="button" data-scene-btn="dna" aria-pressed="false" title="DNA Sarmalı sahnesi (E)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M7 3c0 5 10 5 10 9s-10 4-10 9" />
+            <path d="M17 3c0 5-10 5-10 9s10 4 10 9" />
+            <path d="M8.5 6.5h7M8.5 17.5h7M9 12h6" />
+          </svg>
+          <span>DNA Sarmalı</span>
+        </button>
+
+        <button class="btn btn--scene" type="button" data-scene-btn="crystal" aria-pressed="false" title="Kırık Kristal sahnesi (R)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <polygon points="12,2.5 19.5,9.5 12,21.5 4.5,9.5" />
+            <path d="M4.5 9.5h15M12 2.5v19" />
+          </svg>
+          <span>Kırık Kristal</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Alt Satır: Kaynaklar, Oynatma, Tema ve Kayıt -->
     <div class="dock-row">
       <!-- 1. Ses Kaynakları -->
       <div class="dock-group" role="group" aria-label="Ses kaynakları">
@@ -135,7 +178,7 @@
           <span>Mikrofon</span>
         </button>
 
-        <button id="btn-demo" class="btn btn--accent" type="button" aria-pressed="false" title="Sentezlenmiş elektronik ritim döngüsünü başlat">
+        <button id="btn-demo" class="btn btn--accent" type="button" aria-pressed="false" title="Drop'lu elektronik ritim döngüsünü başlat">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M3 12h3l2-6 4 12 3-8 2 2h4" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
